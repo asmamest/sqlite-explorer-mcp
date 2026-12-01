@@ -134,4 +134,4 @@ The following environment variables must be set:
 
 
 
-Built with <3 - Asma MESTAYSSER
+Built with ❤️ - Asma MESTAYSSER
