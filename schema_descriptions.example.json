@@ -1,0 +1,10 @@
+{
+  "tables": {
+    "customers": "Stores customer information, one row per person.",
+    "orders": "Contains customer purchases, one row per order.",
+    "orders.customer_id": "Identifier of the customer who placed the order.",
+    "orders.status": "Order lifecycle state: pending, paid, shipped, cancelled.",
+    "products": "Catalogue of items that can be ordered.",
+    "products.price_cents": "Unit price in cents (integer) at time of listing."
+  }
+}
