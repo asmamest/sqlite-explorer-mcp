@@ -56,3 +56,46 @@ def read_query(
     # Remove trailing semicolon if present
     if query.endswith(';'):
         query = query[:-1].strip()
+        
+    # Check for multiple statements by looking for semicolons not inside quotes
+    def contains_multiple_statements(sql: str) -> bool:
+        in_single_quote = False
+        in_double_quote = False
+        for char in sql:
+            if char == "'" and not in_double_quote:
+                in_single_quote = not in_single_quote
+            elif char == '"' and not in_single_quote:
+                in_double_quote = not in_double_quote
+            elif char == ';' and not in_single_quote and not in_double_quote:
+                return True
+        return False
+    
+    if contains_multiple_statements(query):
+        raise ValueError("Multiple SQL statements are not allowed")
+    
+    # Validate query type (allowing common CTEs)
+    query_lower = query.lower()
+    if not any(query_lower.startswith(prefix) for prefix in ('select', 'with')):
+        raise ValueError("Only SELECT queries (including WITH clauses) are allowed for safety")
+    
+    params = params or []
+    
+    with SQLiteConnection(DB_PATH) as conn:
+        cursor = conn.cursor()
+        
+        try:
+            # Only add LIMIT if query doesn't already have one
+            if 'limit' not in query_lower:
+                query = f"{query} LIMIT {row_limit}"
+            
+            cursor.execute(query, params)
+            
+            if fetch_all:
+                results = cursor.fetchall()
+            else:
+                results = [cursor.fetchone()]
+                
+            return [dict(row) for row in results if row is not None]
+            
+        except sqlite3.Error as e:
+            raise ValueError(f"SQLite error: {str(e)}")
