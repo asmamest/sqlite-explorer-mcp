@@ -99,3 +99,30 @@ def read_query(
             
         except sqlite3.Error as e:
             raise ValueError(f"SQLite error: {str(e)}")
+        
+        
+
+@mcp.tool()
+def list_tables() -> List[str]:
+    """List all tables in the Messages database.
+    
+    Returns:
+        List of table names in the database
+    """
+    if not DB_PATH.exists():
+        raise FileNotFoundError(f"Messages database not found at: {DB_PATH}")
+    
+    with SQLiteConnection(DB_PATH) as conn:
+        cursor = conn.cursor()
+        
+        try:
+            cursor.execute("""
+                SELECT name FROM sqlite_master 
+                WHERE type='table' 
+                ORDER BY name
+            """)
+            
+            return [row['name'] for row in cursor.fetchall()]
+            
+        except sqlite3.Error as e:
+            raise ValueError(f"SQLite error: {str(e)}")
