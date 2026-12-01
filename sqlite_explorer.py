@@ -126,3 +126,45 @@ def list_tables() -> List[str]:
             
         except sqlite3.Error as e:
             raise ValueError(f"SQLite error: {str(e)}")
+
+
+
+@mcp.tool()
+def describe_table(table_name: str) -> List[Dict[str, str]]:
+    """Get detailed information about a table's schema.
+    
+    Args:
+        table_name: Name of the table to describe
+        
+    Returns:
+        List of dictionaries containing column information:
+        - name: Column name
+        - type: Column data type
+        - notnull: Whether the column can contain NULL values
+        - dflt_value: Default value for the column
+        - pk: Whether the column is part of the primary key
+    """
+    if not DB_PATH.exists():
+        raise FileNotFoundError(f"Messages database not found at: {DB_PATH}")
+    
+    with SQLiteConnection(DB_PATH) as conn:
+        cursor = conn.cursor()
+        
+        try:
+            # Verify table exists
+            cursor.execute("""
+                SELECT name FROM sqlite_master 
+                WHERE type='table' AND name=?
+            """, [table_name])
+            
+            if not cursor.fetchone():
+                raise ValueError(f"Table '{table_name}' does not exist")
+            
+            # Get table schema
+            cursor.execute(f"PRAGMA table_info({table_name})")
+            columns = cursor.fetchall()
+            
+            return [dict(row) for row in columns]
+            
+        except sqlite3.Error as e:
+            raise ValueError(f"SQLite error: {str(e)}")
