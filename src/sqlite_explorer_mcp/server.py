@@ -25,8 +25,8 @@ from typing import Any, Dict, List, Optional
 
 from fastmcp import FastMCP
 
-from history import QueryHistory
-from safety import (
+from src.sqlite_explorer_mcp.history import QueryHistory
+from src.sqlite_explorer_mcp.safety import (
     PermissionDeniedError,
     SQLiteExplorerError,
     TableNotFoundError,
@@ -37,7 +37,7 @@ from safety import (
     quote_identifier,
     safe_execute,
 )
-from schema import SchemaCache
+from src.sqlite_explorer_mcp.schema import SchemaCache
 
 # ---------------------------------------------------------------------------
 # Server setup
@@ -617,6 +617,9 @@ def get_enriched_schema() -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
-
+def main() -> None:
+    """CLI entry point for `sqlite-explorer-mcp` command."""
+    mcp.run()
+    
 if __name__ == "__main__":
     mcp.run()

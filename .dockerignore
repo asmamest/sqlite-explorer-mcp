@@ -1,0 +1,16 @@
+﻿.venv/
+.testenv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.git/
+.gitignore
+dist/
+build/
+*.egg-info/
+demo.db
+demo.db.bak
+*.bak
+tests/
+examples/
+docs/

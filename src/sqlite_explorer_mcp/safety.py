@@ -176,19 +176,33 @@ _DENIED_ACTIONS = {
 # PRAGMAs that are safe to read (query-only) — the authorizer only sees
 # them if the engine invokes the callback; PRAGMA without a value is a
 # read. We allow query-only PRAGMAs and deny setter PRAGMAs.
-_READ_ONLY_PRAGMAS = {"table_info", "table_xinfo", "foreign_key_list", "index_list"}
-
+_READ_ONLY_PRAGMAS = {
+    "table_info",
+    "table_xinfo",
+    "foreign_key_list",
+    "index_list",
+    "index_info",
+    "index_xinfo",
+}
 
 def _authorizer(action, arg1, arg2, dbname, source):  # noqa: D401
-    """SQLite authorizer: deny everything that can mutate the DB."""
+    """SQLite authorizer: deny everything that can mutate the DB.
+
+    PRAGMA handling: only an allowlist of schema-introspection pragmas
+    is permitted. These are always read-only — ``table_info``,
+    ``foreign_key_list``, etc. take an identifier argument (``arg2``)
+    but never mutate the database. All other pragmas (including
+    ``user_version = 42``, ``journal_mode = wal``, ``writable_schema``)
+    are denied.
+    """
+    if action == sqlite3.SQLITE_PRAGMA:
+        # arg1 may occasionally include a trailing '=' for setter
+        # pragmas on some SQLite builds — strip it defensively.
+        pragma_name = (arg1 or "").lower().rstrip("=")
+        if pragma_name in _READ_ONLY_PRAGMAS:
+            return sqlite3.SQLITE_OK
+        return sqlite3.SQLITE_DENY
     if action in _DENIED_ACTIONS:
-        # PRAGMA needs special handling — some PRAGMAs are read-only.
-        if action == sqlite3.SQLITE_PRAGMA:
-            pragma_name = (arg1 or "").lower()
-            # arg2 is the *value* being set; if it's None it's a read.
-            if pragma_name in _READ_ONLY_PRAGMAS and arg2 is None:
-                return sqlite3.SQLITE_OK
-            return sqlite3.SQLITE_DENY
         return sqlite3.SQLITE_DENY
     return sqlite3.SQLITE_OK
 

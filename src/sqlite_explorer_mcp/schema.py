@@ -1,13 +1,14 @@
 """Schema inspection, caching, and optional natural-language enrichment."""
 from __future__ import annotations
 
+from importlib.resources import path
 import json
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from safety import TableNotFoundError, open_read_only, quote_identifier
+from src.safety import TableNotFoundError, open_read_only, quote_identifier
 
 
 @dataclass
@@ -50,7 +51,7 @@ class SchemaCache:
             # Missing file is not an error — documented behaviour.
             return
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
         except (OSError, json.JSONDecodeError) as e:
             raise ValueError(
                 f"Invalid schema descriptions file {path}: {e}"
