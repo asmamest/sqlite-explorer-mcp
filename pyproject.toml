@@ -1,0 +1,42 @@
+﻿[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sqlite-explorer-mcp"
+version = "0.1.0"
+description = "A secure read-only SQLite MCP server with agent-oriented schema discovery, join suggestions, and query validation."
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [{name = "Votre Nom", email = "vous@example.com"}]
+keywords = ["mcp", "sqlite", "ai", "agent", "llm", "model-context-protocol"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+]
+dependencies = [
+    "fastmcp>=2.0.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0", "build", "twine"]
+
+[project.scripts]
+sqlite-explorer-mcp = "sqlite_explorer_mcp.server:main"
+
+[project.urls]
+Homepage = "https://github.com/vous/sqlite-explorer-fastmcp-server"
+Source = "https://github.com/vous/sqlite-explorer-fastmcp-server"
+Issues = "https://github.com/vous/sqlite-explorer-fastmcp-server/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"*" = ["*.json"]
