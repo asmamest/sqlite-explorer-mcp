@@ -433,10 +433,14 @@ def validate_query(
     ``EXPLAIN QUERY PLAN`` against the database so syntax / missing-table
     errors are surfaced before the agent commits to execution.
 
+    Parameter binding is validated by SQLite's own parser, not by counting
+    ``?`` characters — this correctly handles ``?`` inside string literals,
+    inside comments, and numbered placeholders such as ``?1``.
+
     Args:
         query: The SQL query to validate.
-        params: Optional positional parameters (count-only validation —
-            values are not executed here).
+        params: Optional positional parameters (values are never executed
+            against user data; only the binding count/type is checked).
 
     Returns:
         Dict with keys:
@@ -448,36 +452,52 @@ def validate_query(
     errors: List[Dict[str, str]] = []
     warnings: List[str] = []
 
+    # --- 1. Structural gates (cheap, deterministic) --------------------
     try:
+        check_query_length(query)
         stmt = assert_single_statement(query)
         assert_read_only(stmt)
     except SQLiteExplorerError as e:
         errors.append({"code": type(e).__name__, "message": str(e)})
-        return {"valid": False, "errors": errors, "warnings": warnings, "plan": None}
+        return {
+            "valid": False,
+            "errors": errors,
+            "warnings": warnings,
+            "plan": None,
+        }
 
-    # Check parameter count without executing against data.
-    placeholders = stmt.count("?")
-    n_params = len(params or [])
-    if n_params != placeholders:
-        errors.append(
-            {
-                "code": "ParameterMismatch",
-                "message": (
-                    f"Query has {placeholders} placeholder(s) but "
-                    f"{n_params} parameter(s) were supplied."
-                ),
-            }
-        )
-        return {"valid": False, "errors": errors, "warnings": warnings, "plan": None}
-
+    # --- 2. SQLite-native validation via EXPLAIN QUERY PLAN ------------
+    # Letting SQLite parse and bind the statement gives us:
+    #   - correct placeholder counting (handles '?', -- ?, ?1, etc.)
+    #   - correct syntax errors
+    #   - correct missing-table / missing-column errors
     plan_rows: List[Dict[str, Any]] = []
     try:
         with open_read_only(DB_PATH) as conn:
             cur = conn.cursor()
             cur.execute(f"EXPLAIN QUERY PLAN {stmt}", list(params or []))
             plan_rows = [dict(r) for r in cur.fetchall()]
-    except Exception as e:  # noqa: BLE001 — surface sqlite errors verbatim
-        errors.append({"code": "SQLiteError", "message": str(e)})
+    except sqlite3.ProgrammingError as exc:
+        # "Incorrect number of bindings supplied. The current statement
+        # uses 1, and there are 0 supplied." → parameter binding issue.
+        errors.append(
+            {"code": "ParameterBindingError", "message": str(exc)}
+        )
+    except sqlite3.OperationalError as exc:
+        msg = str(exc).lower()
+        if "interrupted" in msg:
+            errors.append({"code": "QueryTimeout", "message": str(exc)})
+        elif "no such table" in msg:
+            errors.append({"code": "TableNotFound", "message": str(exc)})
+        elif "no such column" in msg:
+            errors.append({"code": "ColumnNotFound", "message": str(exc)})
+        else:
+            errors.append({"code": "SQLiteError", "message": str(exc)})
+    except sqlite3.DatabaseError as exc:
+        # Catch-all for other database-level errors (corrupt file, etc.).
+        errors.append({"code": "SQLiteError", "message": str(exc)})
+    except SQLiteExplorerError as exc:
+        errors.append({"code": type(exc).__name__, "message": str(exc)})
 
     return {
         "valid": not errors,
@@ -485,6 +505,7 @@ def validate_query(
         "warnings": warnings,
         "plan": plan_rows or None,
     }
+
 
 
 @mcp.tool()
