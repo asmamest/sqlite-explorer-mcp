@@ -16,6 +16,43 @@ from pathlib import Path
 from typing import Any, Iterator, List, Optional, Sequence, Tuple
 
 
+
+import threading
+import time
+from sqlite3 import Connection
+
+from .errors import ErrorCode, MAX_QUERY_LENGTH, ValidationError
+
+# --- nouveaux réglages ---
+QUERY_TIMEOUT_SECONDS = float(os.environ.get("SQLITE_QUERY_TIMEOUT", "30"))
+_PROGRESS_INTERVAL = 10_000  # appelé tous les 10k opcodes VM
+
+_SCHEMA_LOCK = threading.Lock()
+
+
+def _install_timeout(conn: Connection, deadline: float) -> None:
+    """Abort the running query once `deadline` (time.monotonic) passes.
+
+    Uses SQLite's progress handler; raises sqlite3.OperationalError which
+    we catch and convert to QueryTimeout.
+    """
+    def _progress() -> int:
+        return 1 if time.monotonic() > deadline else 0
+
+    conn.set_progress_handler(_progress, _PROGRESS_INTERVAL)
+
+
+def _clear_timeout(conn: Connection) -> None:
+    conn.set_progress_handler(None, 0)
+
+
+def check_query_length(query: str) -> None:
+    if len(query) > MAX_QUERY_LENGTH:
+        raise ValidationError(
+            f"Query exceeds {MAX_QUERY_LENGTH} characters "
+            f"(got {len(query)}); split into smaller queries."
+        )
+
 class SQLiteExplorerError(Exception):
     """Base class for all structured errors raised by the MCP tools."""
 
@@ -232,6 +269,7 @@ def open_read_only(db_path: Path) -> Iterator[sqlite3.Connection]:
 # Shared execution helper
 # ---------------------------------------------------------------------------
 
+
 def safe_execute(
     db_path: Path,
     query: str,
@@ -239,34 +277,47 @@ def safe_execute(
     row_limit: int = 1000,
     *,
     add_limit: bool = True,
+    timeout_seconds: Optional[float] = None,
 ) -> Tuple[List[dict], bool]:
-    """Execute a validated read-only query and return (rows, truncated).
+    """Execute a validated read-only query.
 
-    - ``truncated`` is True when ``add_limit`` was applied and the
-      returned row count equals ``row_limit`` (we cannot know for
-      certain without a full scan, so we report *potential* truncation
-      by requesting ``row_limit + 1`` rows internally and dropping the
-      extra).
+    Adds:
+      - query length check
+      - hard timeout via progress handler
+      - thread-safe execution (no shared state)
     """
+    check_query_length(query)
     if row_limit <= 0:
         raise ValidationError("row_limit must be a positive integer")
+
     stmt = assert_single_statement(query)
     assert_read_only(stmt)
 
     effective_limit = row_limit + 1 if add_limit else None
     if add_limit:
-        # Append LIMIT as an outer wrapper only if the user query doesn't
-        # already have one in an outer position. We wrap in a subquery to
-        # guarantee an outer LIMIT regardless of inner LIMITs.
         stmt = f"SELECT * FROM ({stmt}) LIMIT {effective_limit}"
 
+    deadline = time.monotonic() + (
+        timeout_seconds if timeout_seconds is not None else QUERY_TIMEOUT_SECONDS
+    )
+
     with open_read_only(db_path) as conn:
+        _install_timeout(conn, deadline)
         cur = conn.cursor()
         try:
             cur.execute(stmt, list(params or []))
             rows = cur.fetchall()
-        except sqlite3.DatabaseError as e:
+        except sqlite3.OperationalError as e:
+            if "interrupted" in str(e).lower():
+                raise ValidationError(
+                    f"Query exceeded timeout of {timeout_seconds or QUERY_TIMEOUT_SECONDS}s"
+                ) from e
             raise ValidationError(f"SQLite error: {e}") from e
+        except sqlite3.ProgrammingError as e:
+            # Binding errors (wrong param count/type) surface here.
+            raise ValidationError(f"Parameter binding error: {e}") from e
+        finally:
+            _clear_timeout(conn)
 
     truncated = False
     if effective_limit is not None and len(rows) >= effective_limit:
