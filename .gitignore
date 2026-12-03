@@ -1,2 +1,46 @@
-*.pyc
 __pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Test / coverage
+.pytest_cache/
+.coverage
+htmlcov/
+report.html
+
+# Local databases (ne pas versionner)
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+demo.db
+history.db*
+*.sqlite
+*.sqlite3
+
+# Local config (à personnaliser par utilisateur)
+schema_descriptions.json
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# Python packaging
+*.egg-info/
+dist/
+build/
+
+# Misc
+*.log
+.env
