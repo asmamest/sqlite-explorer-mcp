@@ -6,9 +6,10 @@ import json
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+import threading
 from typing import Any, Dict, List, Optional
 
-from src.safety import TableNotFoundError, open_read_only, quote_identifier
+from src.sqlite_explorer_mcp.safety import TableNotFoundError, open_read_only, quote_identifier
 
 
 @dataclass
@@ -39,6 +40,7 @@ class SchemaCache:
         self._tables: Optional[Dict[str, TableInfo]] = None
         self._descriptions: Dict[str, str] = {}
         self._load_descriptions()
+        self._lock = threading.Lock()
 
     # -- descriptions ---------------------------------------------------
     def _load_descriptions(self) -> None:
@@ -72,6 +74,9 @@ class SchemaCache:
         self._tables = None
 
     def load(self) -> Dict[str, TableInfo]:
+        with self._lock:
+            if self._tables is not None:
+                return self._tables
         if self._tables is not None:
             return self._tables
         tables: Dict[str, TableInfo] = {}
